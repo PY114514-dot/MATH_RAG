@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MATH_RAG · 数学文献智能问答</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a1f29;
+    --panel-2: #232a36;
+    --border: #2d3543;
+    --text: #e6e8eb;
+    --text-dim: #8a94a6;
+    --accent: #5b8def;
+    --accent-2: #4ec9b0;
+    --warn: #f0b46a;
+    --err: #e07a7a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel);
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header h1 span { color: var(--accent); }
+  header .meta { color: var(--text-dim); font-size: 12px; }
+
+  .container {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    height: calc(100vh - 53px);
+  }
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+  }
+  aside h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin: 18px 0 8px 0;
+    letter-spacing: 0.5px;
+  }
+  aside h3:first-child { margin-top: 0; }
+
+  .upload-box {
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .upload-box:hover { border-color: var(--accent); background: rgba(91,141,239,0.05); }
+  .upload-box input { display: none; }
+  .upload-box p { margin: 6px 0; font-size: 12px; color: var(--text-dim); }
+
+  .source-item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .source-item:hover { background: var(--panel-2); }
+  .source-item .count { color: var(--text-dim); font-size: 11px; }
+  .source-item .del { color: var(--err); cursor: pointer; font-size: 11px; }
+
+  .structure-list { font-size: 12px; max-height: 50vh; overflow-y: auto; }
+  .structure-item {
+    padding: 4px 8px;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+  }
+  .structure-item:hover { background: var(--panel-2); border-left-color: var(--accent); }
+  .structure-item .icon { display: inline-block; width: 16px; }
+  .structure-item.chapter { font-weight: 600; color: var(--accent-2); margin-top: 6px; }
+  .structure-item.theorem { color: var(--warn); }
+  .structure-item.definition { color: var(--accent); }
+
+  main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .tab {
+    padding: 12px 24px;
+    cursor: pointer;
+    color: var(--text-dim);
+    border-bottom: 2px solid transparent;
+    font-size: 14px;
+  }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab:hover:not(.active) { color: var(--text); }
+
+  .tab-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+  }
+
+  /* Chat */
+  .chat-box { display: flex; flex-direction: column; height: 100%; }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+  .message {
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    max-width: 92%;
+  }
+  .message.user { background: var(--panel-2); margin-left: auto; }
+  .message.assistant { background: var(--panel); border: 1px solid var(--border); }
+  .message .role { font-size: 11px; color: var(--text-dim); margin-bottom: 4px; }
+  .message .content { white-space: pre-wrap; word-wrap: break-word; }
+  .message .content code {
+    background: var(--bg);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 13px;
+  }
+  .message .evidence {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .message .evidence details { margin-top: 4px; }
+  .message .evidence summary { cursor: pointer; user-select: none; }
+  .message .evidence pre {
+    background: var(--bg);
+    padding: 8px;
+    border-radius: 4px;
+    overflow-x: auto;
+    max-height: 300px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+
+  .chat-input {
+    display: flex;
+    gap: 8px;
+    padding: 12px 0 0 0;
+    border-top: 1px solid var(--border);
+  }
+  .chat-input input {
+    flex: 1;
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+  }
+  .chat-input input:focus { outline: none; border-color: var(--accent); }
+  .chat-input button {
+    padding: 12px 24px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .chat-input button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Search */
+  .search-bar {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .search-bar input {
+    flex: 1;
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 14px;
+  }
+  .search-bar select, .search-bar button {
+    padding: 10px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .search-bar button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+
+  .result-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+  }
+  .result-card .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .result-card .header .method { color: var(--accent-2); }
+  .result-card .text {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+  .result-card .score-bar {
+    display: inline-block;
+    width: 60px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .result-card .score-bar > div {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  /* Find */
+  .find-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .find-row input {
+    flex: 1;
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+  }
+  .find-row button {
+    padding: 10px 20px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    cursor: pointer;
+  }
+
+  .find-result {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+  }
+  .find-result h4 { margin: 0 0 8px 0; color: var(--accent-2); }
+  .find-result .meta { font-size: 12px; color: var(--text-dim); margin-bottom: 10px; }
+  .find-result .body {
+    background: var(--bg);
+    padding: 12px;
+    border-radius: 6px;
+    white-space: pre-wrap;
+    font-size: 13px;
+    max-height: 400px;
+    overflow-y: auto;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    top: 70px;
+    right: 24px;
+    padding: 12px 18px;
+    border-radius: 8px;
+    color: white;
+    z-index: 9999;
+    animation: slideIn 0.2s;
+  }
+  .toast.success { background: var(--accent-2); color: #0f1419; }
+  .toast.error { background: var(--err); }
+  .toast.info { background: var(--accent); }
+  @keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+  .empty-state {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 60px 20px;
+  }
+  .empty-state h2 { color: var(--text); }
+
+  .loading {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 4px; }
+  .badge.proof { background: #4ec9b040; color: var(--accent-2); }
+  .badge.formula { background: #f0b46a40; color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📐 <span>MATH_RAG</span> · 数学文献智能问答</h1>
+  <div class="meta" id="headerMeta">加载中...</div>
+</header>
+
+<div class="container">
+  <aside>
+    <h3>📤 上传 PDF</h3>
+    <label class="upload-box" id="uploadBox">
+      <input type="file" id="fileInput" accept=".pdf" />
+      <p>点击或拖拽 PDF</p>
+      <p style="font-size:10px">支持文字版 / 扫描版（自动 OCR）</p>
+    </label>
+
+    <h3>📚 已导入文档</h3>
+    <div id="sourceList"></div>
+
+    <h3>🌲 文档结构</h3>
+    <div class="structure-list" id="structureList">
+      <div class="empty-state" style="padding:20px">暂无</div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="tabs">
+      <div class="tab active" data-tab="chat">💬 智能问答</div>
+      <div class="tab" data-tab="search">🔍 语义检索</div>
+      <div class="tab" data-tab="find">📖 精确查找</div>
+    </div>
+
+    <div class="tab-content">
+      <!-- Chat Tab -->
+      <div class="tab-pane" id="tab-chat">
+        <div class="chat-box">
+          <div class="messages" id="messages">
+            <div class="empty-state">
+              <h2>👋 你好</h2>
+              <p>上传 PDF 后，可以问我：</p>
+              <p>「柯西-施瓦茨不等式的证明」「第二章 1.3 节讲了什么」「Lemma 2.1 的内容」</p>
+            </div>
+          </div>
+          <div class="chat-input">
+            <input type="text" id="chatInput" placeholder="问点数学问题..." autocomplete="off" />
+            <button id="chatBtn">发送</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Search Tab -->
+      <div class="tab-pane" id="tab-search" style="display:none">
+        <div class="search-bar">
+          <input type="text" id="searchInput" placeholder="输入查询..." />
+          <select id="searchMode">
+            <option value="hybrid">混合 (Hybrid)</option>
+            <option value="vector">向量 (Vector)</option>
+            <option value="bm25">关键词 (BM25)</option>
+          </select>
+          <input type="number" id="searchTopk" value="5" min="1" max="20" style="width:60px" />
+          <button class="primary" id="searchBtn">检索</button>
+        </div>
+        <div style="display: flex; gap: 16px; align-items: center; font-size: 12px; color: var(--text-dim); margin-bottom: 12px;">
+          <label style="cursor: pointer; user-select: none;">
+            <input type="checkbox" id="searchExpand" checked />
+            同义词扩展（中英术语）
+          </label>
+          <label style="cursor: pointer; user-select: none;">
+            <input type="checkbox" id="searchRerank" />
+            Cross-encoder 重排
+            <span id="rerankStatus" style="color: var(--warn); margin-left: 4px;">(未启用)</span>
+          </label>
+          <button id="rerankToggleBtn" style="font-size: 11px; padding: 3px 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; color: var(--text); cursor: pointer;">启用/重载</button>
+        </div>
+        <div id="searchResults"></div>
+      </div>
+
+      <!-- Find Tab -->
+      <div class="tab-pane" id="tab-find" style="display:none">
+        <div style="margin-bottom: 16px">
+          <h3 style="color: var(--text-dim); margin: 0 0 8px 0">定理 / 引理 / 定义</h3>
+          <div class="find-row">
+            <input type="text" id="theoremInput" placeholder='如 "2.1.3" / "Theorem 2.1" / "引理 1.2"' />
+            <input type="text" id="theoremSource" placeholder="(可选) PDF 名" style="max-width: 200px" />
+            <button id="findTheoremBtn">查找</button>
+          </div>
+          <div id="theoremResults"></div>
+        </div>
+
+        <div>
+          <h3 style="color: var(--text-dim); margin: 24px 0 8px 0">章节</h3>
+          <div class="find-row">
+            <input type="text" id="sectionInput" placeholder='如 "Chapter 1" / "第一章" / "2.1" / "IV"' />
+            <input type="text" id="sectionSource" placeholder="(可选) PDF 名" style="max-width: 200px" />
+            <button id="findSectionBtn">查找</button>
+          </div>
+          <div id="sectionResults"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const API = "";  // 同源
+let currentStructureSource = null;
+
+// ============ Tabs ============
+document.querySelectorAll(".tab").forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".tab-pane").forEach(x => x.style.display = "none");
+    t.classList.add("active");
+    document.getElementById("tab-" + t.dataset.tab).style.display = "block";
+  };
+});
+
+// ============ Toast ============
+function toast(msg, type = "info") {
+  const t = document.createElement("div");
+  t.className = "toast " + type;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ============ Upload ============
+const fileInput = document.getElementById("fileInput");
+const uploadBox = document.getElementById("uploadBox");
+fileInput.onchange = (e) => {
+  if (e.target.files.length) uploadFile(e.target.files[0]);
+};
+uploadBox.ondragover = (e) => { e.preventDefault(); uploadBox.style.borderColor = "var(--accent)"; };
+uploadBox.ondragleave = () => { uploadBox.style.borderColor = "var(--border)"; };
+uploadBox.ondrop = (e) => {
+  e.preventDefault();
+  uploadBox.style.borderColor = "var(--border)";
+  if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+};
+
+async function uploadFile(file) {
+  if (!file.name.toLowerCase().endsWith(".pdf")) {
+    toast("只支持 PDF 文件", "error");
+    return;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  toast("开始解析: " + file.name + "（可能需要数十秒）", "info");
+  try {
+    const r = await fetch(API + "/api/ingest", { method: "POST", body: form });
+    const data = await r.json();
+    if (data.ok) {
+      toast(`✅ 导入成功: ${data.chunks} 块，${data.structures} 个结构`, "success");
+      refreshAll();
+    } else {
+      toast("❌ " + (data.error || "导入失败"), "error");
+    }
+  } catch (e) {
+    toast("❌ 网络错误: " + e.message, "error");
+  }
+}
+
+// ============ Sources ============
+async function loadSources() {
+  const r = await fetch(API + "/api/sources");
+  const data = await r.json();
+  const list = document.getElementById("sourceList");
+  if (!data.sources.length) {
+    list.innerHTML = '<div class="empty-state" style="padding:20px">暂无</div>';
+    return;
+  }
+  list.innerHTML = data.sources.map(s => `
+    <div class="source-item" onclick="loadStructure('${s.name.replace(/'/g, "\\'")}')">
+      <span>📄 ${s.name}</span>
+      <span class="count">${s.chunks}</span>
+      <span class="del" onclick="event.stopPropagation(); deleteSource('${s.name.replace(/'/g, "\\'")}')">×</span>
+    </div>
+  `).join("");
+}
+
+async function deleteSource(name) {
+  if (!confirm(`确定删除 "${name}" 的所有数据？`)) return;
+  const r = await fetch(API + "/api/source/" + encodeURIComponent(name), { method: "DELETE" });
+  const data = await r.json();
+  if (data.ok) {
+    toast("已删除", "success");
+    refreshAll();
+  }
+}
+
+// ============ Structure ============
+async function loadStructure(source) {
+  currentStructureSource = source;
+  const r = await fetch(API + "/api/structure?source=" + encodeURIComponent(source));
+  const data = await r.json();
+  const list = document.getElementById("structureList");
+  const structs = (data.structure && data.structure[source]) || [];
+  if (!structs.length) {
+    list.innerHTML = '<div class="empty-state" style="padding:20px">无结构</div>';
+    return;
+  }
+  const icons = {
+    chapter: "📘", section: "📗",
+    theorem: "📐", lemma: "📏", proposition: "📎", corollary: "📌",
+    definition: "📝", remark: "💬", example: "📋", conjecture: "❓",
+    property: "🔖", notation: "🏷️", assumption: "⚙️", claim: "💡",
+    fact: "✅", observation: "👁️", problem: "❓", exercise: "✏️", question: "❔",
+  };
+  list.innerHTML = structs.map(s => {
+    const icon = icons[s.type] || "•";
+    const badges = [];
+    if (s.has_proof) badges.push('<span class="badge proof">proof</span>');
+    if (s.has_formula) badges.push('<span class="badge formula">∑</span>');
+    return `<div class="structure-item ${s.type}" onclick="quickFind('${s.type}', '${s.id.replace(/'/g, "\\'")}', '${source.replace(/'/g, "\\'")}')">
+      <span class="icon">${icon}</span> ${s.title} ${badges.join("")}
+    </div>`;
+  }).join("");
+}
+
+function quickFind(type, id, source) {
+  // 切换到 Find tab
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll(".tab-pane").forEach(x => x.style.display = "none");
+  document.querySelector('[data-tab="find"]').classList.add("active");
+  document.getElementById("tab-find").style.display = "block";
+  if (type === "chapter" || type === "section") {
+    document.getElementById("sectionInput").value = id;
+    document.getElementById("sectionSource").value = source;
+    findSection();
+  } else {
+    document.getElementById("theoremInput").value = id;
+    document.getElementById("theoremSource").value = source;
+    findTheorem();
+  }
+}
+
+// ============ Chat ============
+const chatInput = document.getElementById("chatInput");
+const chatBtn = document.getElementById("chatBtn");
+
+chatBtn.onclick = sendChat;
+chatInput.onkeydown = (e) => { if (e.key === "Enter") sendChat(); };
+
+async function sendChat() {
+  const q = chatInput.value.trim();
+  if (!q) return;
+  const messages = document.getElementById("messages");
+  // 首次消息移除 empty state
+  const empty = messages.querySelector(".empty-state");
+  if (empty) empty.remove();
+
+  messages.innerHTML += `<div class="message user"><div class="role">你</div><div class="content">${escape(q)}</div></div>`;
+  messages.innerHTML += `<div class="message assistant" id="loadingMsg"><div class="role">助手</div><div class="content"><span class="loading"></span>思考中...</div></div>`;
+  chatInput.value = "";
+  chatBtn.disabled = true;
+  messages.scrollTop = messages.scrollHeight;
+
+  try {
+    const r = await fetch(API + "/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: q, use_llm: true }),
+    });
+    const data = await r.json();
+    document.getElementById("loadingMsg").remove();
+    const used = data.used_llm ? `（${data.model || "DeepSeek"}）` : "（未启用 LLM）";
+    messages.innerHTML += `<div class="message assistant">
+      <div class="role">助手 ${used}</div>
+      <div class="content">${formatAnswer(data.answer)}</div>
+      <div class="evidence"><details><summary>📎 来源 (${(data.evidence || "").length} 字符)</summary><pre>${escape(data.evidence || "")}</pre></details></div>
+    </div>`;
+    messages.scrollTop = messages.scrollHeight;
+  } catch (e) {
+    document.getElementById("loadingMsg").remove();
+    messages.innerHTML += `<div class="message assistant"><div class="role">助手</div><div class="content">❌ ${escape(e.message)}</div></div>`;
+  } finally {
+    chatBtn.disabled = false;
+  }
+}
+
+function formatAnswer(t) {
+  // Markdown 简易处理：$...$ → code
+  return escape(t).replace(/\$([^$]+)\$/g, "<code>$1</code>");
+}
+
+function escape(t) {
+  const div = document.createElement("div");
+  div.textContent = t;
+  return div.innerHTML;
+}
+
+// ============ Search ============
+const searchInput = document.getElementById("searchInput");
+searchInput.onkeydown = (e) => { if (e.key === "Enter") doSearch(); };
+document.getElementById("searchBtn").onclick = doSearch;
+
+async function doSearch() {
+  const q = searchInput.value.trim();
+  if (!q) return;
+  const mode = document.getElementById("searchMode").value;
+  const topk = parseInt(document.getElementById("searchTopk").value);
+  const expand = document.getElementById("searchExpand").checked;
+  const rerank = document.getElementById("searchRerank").checked;
+  const r = await fetch(API + "/api/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: q, mode, top_k: topk, expand, rerank }),
+  });
+  const data = await r.json();
+  const box = document.getElementById("searchResults");
+  if (!data.results.length) {
+    box.innerHTML = '<div class="empty-state">未找到相关内容</div>';
+    return;
+  }
+  const maxScore = Math.max(...data.results.map(x => x.rrf_score || x.score));
+  const tags = [];
+  if (data.expand) tags.push('扩展');
+  if (data.rerank) tags.push('rerank');
+  const tagStr = tags.length ? ' · ' + tags.join(' + ') : '';
+  box.innerHTML = `<div style="font-size: 12px; color: var(--text-dim); margin-bottom: 8px;">找到 ${data.count} 条结果${tagStr}</div>` + data.results.map((h, i) => {
+    const score = h.rrf_score || h.score;
+    const pct = Math.min(100, (score / maxScore) * 100);
+    return `<div class="result-card">
+      <div class="header">
+        <span>[${i+1}] 📄 ${h.source} · 块 #${h.chunk_index} <span class="method">[${h.method}]</span></span>
+        <span><span class="score-bar"><div style="width:${pct}%"></div></span>${score.toFixed(4)}</span>
+      </div>
+      <div class="text">${escape(h.text.slice(0, 600))}${h.text.length > 600 ? "..." : ""}</div>
+    </div>`;
+  }).join("");
+}
+
+// Rerank 开关
+document.getElementById("rerankToggleBtn").onclick = async () => {
+  const btn = document.getElementById("rerankToggleBtn");
+  btn.disabled = true;
+  btn.textContent = "加载中...";
+  try {
+    const r = await fetch(API + "/api/rerank/enable", { method: "POST" });
+    const data = await r.json();
+    updateRerankStatus(data.status);
+    if (data.ok) toast("✅ Rerank 已启用", "success");
+    else toast("❌ " + (data.status.load_error || "启用失败"), "error");
+  } catch (e) {
+    toast("网络错误: " + e.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "启用/重载";
+  }
+};
+
+function updateRerankStatus(status) {
+  const el = document.getElementById("rerankStatus");
+  if (!status) {
+    el.textContent = "(未启用)";
+    el.style.color = "var(--warn)";
+    return;
+  }
+  if (status.loaded) {
+    el.textContent = "(已加载 " + status.model + ")";
+    el.style.color = "var(--accent-2)";
+  } else if (status.enabled) {
+    el.textContent = "(加载中...)";
+    el.style.color = "var(--warn)";
+  } else {
+    el.textContent = "(未启用)";
+    el.style.color = "var(--warn)";
+  }
+}
+
+// ============ Find ============
+document.getElementById("findTheoremBtn").onclick = findTheorem;
+document.getElementById("findSectionBtn").onclick = findSection;
+document.getElementById("theoremInput").onkeydown = (e) => { if (e.key === "Enter") findTheorem(); };
+document.getElementById("sectionInput").onkeydown = (e) => { if (e.key === "Enter") findSection(); };
+
+async function findTheorem() {
+  const tid = document.getElementById("theoremInput").value.trim();
+  if (!tid) return;
+  const source = document.getElementById("theoremSource").value.trim();
+  const r = await fetch(API + "/api/find/theorem", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ theorem_id: tid, source }),
+  });
+  const data = await r.json();
+  const box = document.getElementById("theoremResults");
+  if (!data.results.length) {
+    box.innerHTML = `<div class="empty-state">未找到 "${tid}"</div>`;
+    return;
+  }
+  box.innerHTML = data.results.map(m => `
+    <div class="find-result">
+      <h4>📐 ${m.title}</h4>
+      <div class="meta">
+        ${m.source}
+        ${m.has_proof ? '<span class="badge proof">含证明</span>' : ''}
+        ${m.has_formula ? '<span class="badge formula">含公式</span>' : ''}
+      </div>
+      <div class="body">${escape(m.content)}</div>
+    </div>
+  `).join("");
+}
+
+async function findSection() {
+  const sid = document.getElementById("sectionInput").value.trim();
+  if (!sid) return;
+  const source = document.getElementById("sectionSource").value.trim();
+  const r = await fetch(API + "/api/find/section", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ section_id: sid, source }),
+  });
+  const data = await r.json();
+  const box = document.getElementById("sectionResults");
+  if (!data.results.length) {
+    box.innerHTML = `<div class="empty-state">未找到章节 "${sid}"</div>`;
+    return;
+  }
+  box.innerHTML = data.results.map(m => `
+    <div class="find-result">
+      <h4>📘 ${m.title}</h4>
+      <div class="meta">${m.source}</div>
+      <div class="body">${escape(m.content)}</div>
+    </div>
+  `).join("");
+}
+
+// ============ Health ============
+async function refreshAll() {
+  await loadSources();
+  if (currentStructureSource) loadStructure(currentStructureSource);
+  const r = await fetch(API + "/api/health");
+  const data = await r.json();
+  const meta = document.getElementById("headerMeta");
+  meta.textContent = `${data.stats.documents || 0} 文档 · ${data.stats.chunks || 0} 块 · ${data.stats.structures || 0} 结构 · DeepSeek: ${data.deepseek.status === "ok" ? "✓" : "✗"}`;
+  if (data.rerank) updateRerankStatus(data.rerank);
+}
+
+refreshAll();
+</script>
+</body>
+</html>

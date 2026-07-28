@@ -1,0 +1,4 @@
+# Optional local mathematical-formula recognition.
+# Install explicitly: venv\Scripts\python -m pip install -r requirements-formula-ocr.txt
+pix2text>=1.1.4
+pillow>=10.0

@@ -1,0 +1,27 @@
+# Python environments and caches
+venv/
+venv.python*/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local configuration
+.env
+!.env.example
+
+# Runtime data, document uploads, OCR artifacts and local databases
+data/
+*.log
+*.jsonl
+
+# Frontend dependencies and build output
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+
+# OS/editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/

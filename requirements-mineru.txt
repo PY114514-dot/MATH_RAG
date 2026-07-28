@@ -1,0 +1,3 @@
+# Optional MinerU document/formula extraction.  Install only on the worker
+# that performs PDF ingestion (the models are large and GPU is recommended).
+mineru[core]
